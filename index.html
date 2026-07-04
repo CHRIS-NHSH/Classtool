@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>課堂鐘 · 教學計時工具</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --chalk-teal:#123832;
+    --chalk-teal-deep:#0b2723;
+    --chalk-line:#2f6259;
+    --chalk-white:#f4f1e8;
+    --chalk-yellow:#ffd166;
+    --chalk-coral:#f2545b;
+    --chalk-dim:#9fc2ba;
+    --stage-bg: var(--chalk-teal-deep);
+    --stage-fg: var(--chalk-white);
+    --radius-lg:22px;
+    --radius-md:14px;
+    --radius-sm:8px;
+    --shadow-soft: 0 12px 30px rgba(0,0,0,0.35);
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    font-family:'Inter',system-ui,sans-serif;
+    background: var(--chalk-teal);
+    background-image:
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 42px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 42px);
+    color: var(--chalk-white);
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+  }
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    padding: 14px 22px;
+    border-bottom: 1px solid var(--chalk-line);
+    flex-wrap:wrap;
+    gap:10px;
+  }
+  .brand{
+    display:flex;
+    align-items:baseline;
+    gap:10px;
+  }
+  .brand .mark{
+    font-family:'Big Shoulders Display',sans-serif;
+    font-weight:800;
+    font-size:26px;
+    letter-spacing:1px;
+    color: var(--chalk-yellow);
+  }
+  .brand .sub{
+    font-size:12px;
+    color: var(--chalk-dim);
+    letter-spacing:1.5px;
+    text-transform:uppercase;
+  }
+  .datetime{
+    text-align:right;
+    line-height:1.25;
+  }
+  .datetime .date{
+    font-size:13px;
+    color: var(--chalk-dim);
+    letter-spacing:0.5px;
+  }
+  .datetime .clock{
+    font-family:'Big Shoulders Display',sans-serif;
+    font-weight:700;
+    font-size:26px;
+    font-variant-numeric: tabular-nums;
+    color: var(--chalk-white);
+  }
+
+  /* ---------- mode tabs ---------- */
+  .tabs{
+    display:flex;
+    justify-content:center;
+    gap:8px;
+    padding: 16px 0 0;
+  }
+  .tab-btn{
+    font-family:'Inter';
+    font-weight:600;
+    font-size:14px;
+    letter-spacing:0.5px;
+    color: var(--chalk-dim);
+    background: transparent;
+    border: 1px solid var(--chalk-line);
+    padding: 8px 20px;
+    border-radius: 999px;
+    cursor:pointer;
+    transition: all .15s ease;
+  }
+  .tab-btn.active{
+    background: var(--chalk-yellow);
+    color: var(--chalk-teal-deep);
+    border-color: var(--chalk-yellow);
+  }
+  .tab-btn:not(.active):hover{
+    border-color: var(--chalk-dim);
+    color: var(--chalk-white);
+  }
+
+  /* ---------- stage ---------- */
+  .stage{
+    flex:1;
+    margin: 18px 22px;
+    border-radius: var(--radius-lg);
+    background: var(--stage-bg);
+    color: var(--stage-fg);
+    box-shadow: var(--shadow-soft);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:flex-start;
+    padding: 40px 16px 30px;
+    position:relative;
+    overflow-y:auto;
+    overflow-x:hidden;
+    min-height: 420px;
+    transition: background .25s ease, color .25s ease;
+  }
+  .panel{ display:none; width:100%; flex-direction:column; align-items:center; }
+  .panel.active{ display:flex; }
+
+  /* dial */
+  .dial-wrap{
+    position:relative;
+    width: min(62vw, 380px);
+    height: min(62vw, 380px);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .dial-wrap svg{ position:absolute; inset:0; width:100%; height:100%; transform: rotate(-90deg); }
+  .dial-track{ fill:none; stroke: rgba(255,255,255,0.12); stroke-width:6; }
+  .dial-progress{ fill:none; stroke: var(--chalk-yellow); stroke-width:6; stroke-linecap:round; transition: stroke-dashoffset .25s linear, stroke .25s ease; }
+  .dial-progress.low{ stroke: var(--chalk-coral); }
+
+  .time-display{
+    font-family:'Big Shoulders Display', sans-serif;
+    font-weight:800;
+    font-size: clamp(52px, 12vw, 96px);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 1px;
+    line-height:1;
+    z-index:1;
+  }
+  .time-sub{
+    font-size:13px;
+    color: currentColor;
+    opacity:.6;
+    letter-spacing:1px;
+    margin-top:6px;
+    z-index:1;
+  }
+
+  .controls-row{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    justify-content:center;
+    margin-top: 26px;
+  }
+  .ctrl-btn{
+    font-family:'Inter';
+    font-weight:600;
+    font-size:14px;
+    padding: 10px 18px;
+    border-radius: var(--radius-sm);
+    border: 1px solid rgba(255,255,255,0.25);
+    background: rgba(255,255,255,0.06);
+    color: inherit;
+    cursor:pointer;
+    transition: transform .1s ease, background .15s ease;
+  }
+  .ctrl-btn:hover{ background: rgba(255,255,255,0.14); }
+  .ctrl-btn:active{ transform: scale(0.96); }
+  .ctrl-btn.primary{
+    background: var(--chalk-yellow);
+    color: var(--chalk-teal-deep);
+    border-color: var(--chalk-yellow);
+  }
+  .ctrl-btn.primary:hover{ filter:brightness(1.05); }
+  .ctrl-btn.danger{
+    background: var(--chalk-coral);
+    border-color: var(--chalk-coral);
+    color:#fff;
+  }
+
+  .set-row{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin-top:18px;
+    font-size:13px;
+    opacity:.85;
+  }
+  .set-row input[type=number]{
+    width:64px;
+    text-align:center;
+    font-family:'Big Shoulders Display';
+    font-size:18px;
+    padding:6px 4px;
+    border-radius:8px;
+    border:1px solid rgba(255,255,255,0.3);
+    background: rgba(0,0,0,0.15);
+    color: inherit;
+  }
+
+  .reminder-banner{
+    margin-top:22px;
+    padding: 10px 22px;
+    border-radius: 999px;
+    background: rgba(255,209,102,0.14);
+    border: 1px solid rgba(255,209,102,0.5);
+    color: var(--chalk-yellow);
+    font-weight:600;
+    font-size:15px;
+    max-width: 90%;
+    text-align:center;
+    display:none;
+  }
+  .reminder-banner.show{ display:block; }
+
+  /* ---------- stopwatch panel ---------- */
+  .sw-list{
+    width:100%;
+    max-width: 720px;
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+  }
+  .sw-card{
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: var(--radius-md);
+    padding: 16px 18px;
+  }
+  .sw-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:10px;
+  }
+  .sw-name{
+    font-weight:700;
+    font-size:14px;
+    color: var(--chalk-yellow);
+    background:transparent;
+    border:none;
+    border-bottom: 1px dashed rgba(255,209,102,0.4);
+    padding: 2px 0;
+    width: 140px;
+  }
+  .sw-time{
+    font-family:'Big Shoulders Display';
+    font-weight:800;
+    font-size: clamp(30px, 6vw, 44px);
+    font-variant-numeric: tabular-nums;
+    text-align:center;
+    margin: 10px 0;
+  }
+  .sw-btns{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+  .sw-laps{
+    margin-top:10px;
+    max-height:130px;
+    overflow-y:auto;
+    font-size:13px;
+    font-variant-numeric: tabular-nums;
+    border-top: 1px solid rgba(255,255,255,0.1);
+    padding-top:8px;
+  }
+  .sw-laps div{ display:flex; justify-content:space-between; padding:2px 4px; opacity:.85; }
+  .sw-remove{ background:none; border:none; color: var(--chalk-dim); cursor:pointer; font-size:18px; line-height:1; }
+  .sw-remove:hover{ color: var(--chalk-coral); }
+  .add-sw{
+    align-self:center;
+    margin-top:4px;
+  }
+
+  /* ---------- drawer ---------- */
+  .drawer-toggle{
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 20;
+    background: var(--chalk-yellow);
+    color: var(--chalk-teal-deep);
+    border:none;
+    border-radius: 999px;
+    padding: 12px 20px;
+    font-weight:700;
+    font-size:14px;
+    cursor:pointer;
+    box-shadow: var(--shadow-soft);
+  }
+  .drawer{
+    position: fixed;
+    top:0; right:-380px;
+    width: 340px;
+    max-width: 88vw;
+    height:100%;
+    background: var(--chalk-teal-deep);
+    border-left: 1px solid var(--chalk-line);
+    padding: 24px 20px 90px;
+    overflow-y:auto;
+    transition: right .25s ease;
+    z-index: 25;
+  }
+  .drawer.open{ right:0; }
+  .drawer h3{
+    font-size:13px;
+    text-transform:uppercase;
+    letter-spacing:1.5px;
+    color: var(--chalk-dim);
+    margin: 22px 0 10px;
+    border-bottom:1px solid var(--chalk-line);
+    padding-bottom:6px;
+  }
+  .drawer h3:first-of-type{ margin-top:0; }
+  .drawer label{ font-size:13px; color: var(--chalk-dim); display:block; margin-bottom:6px; }
+  .drawer input[type=text], .drawer input[type=file], .drawer select{
+    width:100%;
+    padding:8px 10px;
+    border-radius:8px;
+    border:1px solid var(--chalk-line);
+    background: rgba(255,255,255,0.05);
+    color: var(--chalk-white);
+    font-size:13px;
+    margin-bottom:10px;
+  }
+  .drawer .row{ display:flex; gap:8px; }
+  .bg-swatches{ display:flex; gap:10px; align-items:center; margin-bottom:10px;}
+  .swatch{
+    width:32px; height:32px; border-radius:50%;
+    border:2px solid var(--chalk-line);
+    cursor:pointer;
+  }
+  .swatch.white{ background:#ffffff; }
+  .swatch.black{ background:#0a0a0a; }
+  .swatch.active{ border-color: var(--chalk-yellow); }
+  .close-drawer{
+    position:absolute; top:16px; right:16px;
+    background:none; border:none; color:var(--chalk-dim);
+    font-size:20px; cursor:pointer;
+  }
+  .drawer input[type=range]{ width:100%; }
+  .drawer small{ color: var(--chalk-dim); display:block; margin-top:-4px; margin-bottom:10px; }
+
+  @media (max-width: 560px){
+    .topbar{ flex-direction:column; align-items:flex-start; }
+    .datetime{ text-align:left; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="brand">
+      <span class="mark">課堂鐘</span>
+      <span class="sub">Classroom Timer</span>
+    </div>
+    <div class="datetime">
+      <div class="date" id="todayDate">—</div>
+      <div class="clock" id="liveClock">--:--:--</div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="countdown">倒數計時</button>
+    <button class="tab-btn" data-tab="stopwatch">碼錶</button>
+  </div>
+
+  <div class="stage" id="stage">
+
+    <!-- Countdown panel -->
+    <div class="panel active" id="panel-countdown">
+      <div class="dial-wrap">
+        <svg viewBox="0 0 200 200">
+          <circle class="dial-track" cx="100" cy="100" r="88"></circle>
+          <circle class="dial-progress" id="dialProgress" cx="100" cy="100" r="88"
+                  stroke-dasharray="553" stroke-dashoffset="0"></circle>
+        </svg>
+        <div style="text-align:center;">
+          <div class="time-display" id="countdownDisplay">05:00</div>
+          <div class="time-sub" id="countdownState">尚未開始</div>
+        </div>
+      </div>
+
+      <div class="set-row">
+        設定：
+        <input type="number" id="setMin" min="0" max="180" value="5"> 分
+        <input type="number" id="setSec" min="0" max="59" value="0"> 秒
+        <button class="ctrl-btn" id="applySet">套用</button>
+      </div>
+
+      <div class="controls-row">
+        <button class="ctrl-btn" data-adj="-60">−1分</button>
+        <button class="ctrl-btn" data-adj="-10">−10秒</button>
+        <button class="ctrl-btn primary" id="startPause">開始</button>
+        <button class="ctrl-btn" id="resetCountdown">重設</button>
+        <button class="ctrl-btn" data-adj="10">+10秒</button>
+        <button class="ctrl-btn" data-adj="60">+1分</button>
+      </div>
+
+      <div class="reminder-banner" id="reminderBanner"></div>
+    </div>
+
+    <!-- Stopwatch panel -->
+    <div class="panel" id="panel-stopwatch">
+      <div class="sw-list" id="swList"></div>
+      <button class="ctrl-btn primary add-sw" id="addStopwatch" style="margin-top:16px;">+ 新增碼錶</button>
+    </div>
+
+  </div>
+
+  <button class="drawer-toggle" id="drawerToggle">⚙ 設定</button>
+
+  <div class="drawer" id="drawer">
+    <button class="close-drawer" id="closeDrawer">✕</button>
+
+    <h3>提醒訊息</h3>
+    <label for="reminderInput">在螢幕上顯示提醒文字</label>
+    <input type="text" id="reminderInput" placeholder="例如：請收筆，準備下課">
+    <div class="row">
+      <button class="ctrl-btn" id="showReminder" style="flex:1;">顯示</button>
+      <button class="ctrl-btn" id="clearReminder" style="flex:1;">清除</button>
+    </div>
+
+    <h3>背景畫面</h3>
+    <div class="bg-swatches">
+      <div class="swatch white active" data-bg="white" title="全白"></div>
+      <div class="swatch black" data-bg="black" title="全黑"></div>
+      <input type="color" id="customColor" value="#0b2723" title="自訂顏色">
+    </div>
+    <small>點選色塊套用背景，或用色盤自訂顏色</small>
+
+    <h3>背景音樂</h3>
+    <label>音樂來源</label>
+    <select id="musicSource">
+      <option value="local">本機音樂檔案</option>
+      <option value="youtube">YouTube 網址</option>
+    </select>
+
+    <div id="localMusicBox">
+      <input type="file" id="localAudioFile" accept="audio/*">
+    </div>
+    <div id="ytMusicBox" style="display:none;">
+      <input type="text" id="ytUrl" placeholder="貼上 YouTube 影片網址或影片ID">
+      <button class="ctrl-btn" id="loadYt" style="width:100%;margin-bottom:6px;">載入</button>
+      <small>注意：YouTube 播放需以 http/https 開啟本頁（例如 GitHub Pages 或本機伺服器），直接雙擊開啟本機檔案將無法載入。</small>
+    </div>
+    <div id="musicStatus" style="font-size:12px; color:var(--chalk-yellow); min-height:16px; margin:-2px 0 10px;"></div>
+
+    <div class="row" style="margin-bottom:10px;">
+      <button class="ctrl-btn" id="musicPlay" style="flex:1;">播放</button>
+      <button class="ctrl-btn" id="musicPause" style="flex:1;">暫停</button>
+      <button class="ctrl-btn" id="musicStop" style="flex:1;">停止</button>
+    </div>
+    <label for="volumeRange">音量</label>
+    <input type="range" id="volumeRange" min="0" max="100" value="70">
+  </div>
+
+  <audio id="localAudio" loop></audio>
+  <div id="ytPlayerBox" style="position:absolute; width:0; height:0; overflow:hidden;"></div>
+
+<script>
+/* ================= Date / Clock ================= */
+const weekdays = ['日','一','二','三','四','五','六'];
+function updateClock(){
+  const now = new Date();
+  document.getElementById('todayDate').textContent =
+    `${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日 星期${weekdays[now.getDay()]}`;
+  const pad = n => String(n).padStart(2,'0');
+  document.getElementById('liveClock').textContent =
+    `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+/* ================= Tabs ================= */
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    document.getElementById('panel-'+btn.dataset.tab).classList.add('active');
+  });
+});
+
+/* ================= Countdown ================= */
+const CIRC = 2 * Math.PI * 88; // ~553
+let totalSeconds = 300;
+let remaining = 300;
+let cdInterval = null;
+let running = false;
+
+const cdDisplay = document.getElementById('countdownDisplay');
+const cdState = document.getElementById('countdownState');
+const dialProgress = document.getElementById('dialProgress');
+dialProgress.setAttribute('stroke-dasharray', CIRC);
+
+function fmt(sec){
+  sec = Math.max(0, sec);
+  const m = Math.floor(sec/60), s = sec%60;
+  return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+function renderCountdown(){
+  cdDisplay.textContent = fmt(remaining);
+  const frac = totalSeconds > 0 ? remaining/totalSeconds : 0;
+  dialProgress.setAttribute('stroke-dashoffset', CIRC * (1-frac));
+  dialProgress.classList.toggle('low', remaining <= 10 && remaining > 0);
+}
+function beep(){
+  try{
+    const ctx = new (window.AudioContext||window.webkitAudioContext)();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.2, ctx.currentTime);
+    o.start();
+    o.stop(ctx.currentTime + 0.35);
+    o.onended = ()=>ctx.close();
+  }catch(e){}
+}
+function tick(){
+  remaining--;
+  renderCountdown();
+  if(remaining <= 0){
+    clearInterval(cdInterval);
+    running = false;
+    cdState.textContent = '時間到！';
+    document.getElementById('startPause').textContent = '開始';
+    beep(); setTimeout(beep, 450); setTimeout(beep, 900);
+  }
+}
+document.getElementById('applySet').addEventListener('click', ()=>{
+  const m = parseInt(document.getElementById('setMin').value)||0;
+  const s = parseInt(document.getElementById('setSec').value)||0;
+  totalSeconds = m*60+s;
+  remaining = totalSeconds;
+  clearInterval(cdInterval); running=false;
+  document.getElementById('startPause').textContent = '開始';
+  cdState.textContent = '尚未開始';
+  renderCountdown();
+});
+document.querySelectorAll('[data-adj]').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const delta = parseInt(btn.dataset.adj);
+    remaining = Math.max(0, remaining+delta);
+    totalSeconds = Math.max(totalSeconds, remaining);
+    renderCountdown();
+  });
+});
+document.getElementById('startPause').addEventListener('click', function(){
+  if(!running){
+    if(remaining<=0) return;
+    running = true;
+    this.textContent = '暫停';
+    cdState.textContent = '倒數中…';
+    cdInterval = setInterval(tick, 1000);
+  } else {
+    running = false;
+    this.textContent = '開始';
+    cdState.textContent = '已暫停';
+    clearInterval(cdInterval);
+  }
+});
+document.getElementById('resetCountdown').addEventListener('click', ()=>{
+  clearInterval(cdInterval); running=false;
+  remaining = totalSeconds;
+  document.getElementById('startPause').textContent = '開始';
+  cdState.textContent = '尚未開始';
+  renderCountdown();
+});
+renderCountdown();
+
+/* ================= Reminder ================= */
+const banner = document.getElementById('reminderBanner');
+document.getElementById('showReminder').addEventListener('click', ()=>{
+  const txt = document.getElementById('reminderInput').value.trim();
+  if(!txt) return;
+  banner.textContent = '📌 ' + txt;
+  banner.classList.add('show');
+});
+document.getElementById('clearReminder').addEventListener('click', ()=>{
+  banner.classList.remove('show');
+  banner.textContent = '';
+});
+
+/* ================= Background ================= */
+const stage = document.getElementById('stage');
+function setStageBg(color, isLight){
+  stage.style.background = color;
+  stage.style.color = isLight ? '#111111' : '#f4f1e8';
+}
+document.querySelectorAll('.swatch').forEach(sw=>{
+  sw.addEventListener('click', ()=>{
+    document.querySelectorAll('.swatch').forEach(s=>s.classList.remove('active'));
+    sw.classList.add('active');
+    if(sw.dataset.bg === 'white') setStageBg('#ffffff', true);
+    if(sw.dataset.bg === 'black') setStageBg('#0a0a0a', false);
+  });
+});
+document.getElementById('customColor').addEventListener('input', (e)=>{
+  document.querySelectorAll('.swatch').forEach(s=>s.classList.remove('active'));
+  const hex = e.target.value;
+  // simple luminance check for text contrast
+  const r=parseInt(hex.substr(1,2),16), g=parseInt(hex.substr(3,2),16), b=parseInt(hex.substr(5,2),16);
+  const lum = (0.299*r+0.587*g+0.114*b)/255;
+  setStageBg(hex, lum > 0.6);
+});
+
+/* ================= Drawer ================= */
+const drawer = document.getElementById('drawer');
+document.getElementById('drawerToggle').addEventListener('click', ()=>drawer.classList.add('open'));
+document.getElementById('closeDrawer').addEventListener('click', ()=>drawer.classList.remove('open'));
+
+/* ================= Music ================= */
+const localAudio = document.getElementById('localAudio');
+const musicSource = document.getElementById('musicSource');
+const localBox = document.getElementById('localMusicBox');
+const ytBox = document.getElementById('ytMusicBox');
+let ytPlayer = null;
+let ytReady = false;
+
+musicSource.addEventListener('change', ()=>{
+  const isLocal = musicSource.value === 'local';
+  localBox.style.display = isLocal ? 'block' : 'none';
+  ytBox.style.display = isLocal ? 'none' : 'block';
+});
+
+document.getElementById('localAudioFile').addEventListener('change', (e)=>{
+  const file = e.target.files[0];
+  if(file){
+    localAudio.src = URL.createObjectURL(file);
+  }
+});
+
+const musicStatus = document.getElementById('musicStatus');
+function setMusicStatus(text, isError){
+  musicStatus.textContent = text;
+  musicStatus.style.color = isError ? 'var(--chalk-coral)' : 'var(--chalk-yellow)';
+}
+
+// Lazy-load YouTube IFrame API only when needed
+let ytApiLoading = false;
+function ensureYtApi(cb){
+  if(window.YT && window.YT.Player){ cb(); return; }
+  const prevReady = window.onYouTubeIframeAPIReady;
+  window.onYouTubeIframeAPIReady = ()=>{ if(prevReady) prevReady(); cb(); };
+  if(ytApiLoading) return;
+  ytApiLoading = true;
+  const tag = document.createElement('script');
+  tag.src = "https://www.youtube.com/iframe_api";
+  tag.onerror = ()=> setMusicStatus('無法載入 YouTube 播放元件，請確認網路連線，或改用 http(s) 方式開啟本頁。', true);
+  document.body.appendChild(tag);
+}
+function extractYtId(input){
+  input = (input||'').trim();
+  if(/^[A-Za-z0-9_-]{11}$/.test(input)) return input; // pasted a bare video ID
+  const patterns = [
+    /youtu\.be\/([A-Za-z0-9_-]{11})/,
+    /[?&]v=([A-Za-z0-9_-]{11})/,
+    /embed\/([A-Za-z0-9_-]{11})/,
+    /shorts\/([A-Za-z0-9_-]{11})/,
+    /live\/([A-Za-z0-9_-]{11})/
+  ];
+  for(const p of patterns){
+    const m = input.match(p);
+    if(m) return m[1];
+  }
+  return null;
+}
+document.getElementById('loadYt').addEventListener('click', ()=>{
+  if(location.protocol === 'file:'){
+    setMusicStatus('此頁面是以本機檔案開啟（file://），YouTube 無法載入。請將檔案放到 GitHub Pages 或以 http(s) 伺服器開啟。', true);
+    return;
+  }
+  const id = extractYtId(document.getElementById('ytUrl').value);
+  if(!id){ setMusicStatus('找不到有效的 YouTube 影片 ID，請確認網址是否正確。', true); return; }
+  setMusicStatus('載入中…');
+  ensureYtApi(()=>{
+    const onReady = ()=>{
+      ytReady = true;
+      ytPlayer.setVolume(parseInt(document.getElementById('volumeRange').value)||70);
+      ytPlayer.playVideo();
+      setMusicStatus('已載入並開始播放。');
+    };
+    const onError = ()=>{
+      setMusicStatus('影片無法播放（可能已下架、設為私人，或該影片禁止嵌入播放）。', true);
+    };
+    if(ytPlayer){
+      ytReady = false;
+      ytPlayer.loadVideoById(id);
+    } else {
+      ytPlayer = new YT.Player('ytPlayerBox', {
+        height:'0', width:'0', videoId:id,
+        playerVars: { origin: window.location.origin, playsinline: 1 },
+        events:{ 'onReady': onReady, 'onError': onError }
+      });
+    }
+  });
+  // Fallback message if the API never responds (e.g. blocked network)
+  setTimeout(()=>{
+    if(!ytReady) setMusicStatus('載入逾時：請確認網路連線正常，且此頁面是以 http(s) 開啟（非本機雙擊開啟）。', true);
+  }, 6000);
+});
+
+document.getElementById('musicPlay').addEventListener('click', ()=>{
+  if(musicSource.value === 'local'){ localAudio.play().catch(()=>{}); }
+  else if(ytPlayer && ytReady){ ytPlayer.playVideo(); }
+  else { setMusicStatus('請先貼上網址並按「載入」。', true); }
+});
+document.getElementById('musicPause').addEventListener('click', ()=>{
+  if(musicSource.value === 'local'){ localAudio.pause(); }
+  else if(ytPlayer && ytReady){ ytPlayer.pauseVideo(); }
+});
+document.getElementById('musicStop').addEventListener('click', ()=>{
+  if(musicSource.value === 'local'){ localAudio.pause(); localAudio.currentTime = 0; }
+  else if(ytPlayer && ytReady){ ytPlayer.stopVideo(); }
+});
+document.getElementById('volumeRange').addEventListener('input', (e)=>{
+  const v = e.target.value;
+  localAudio.volume = v/100;
+  if(ytPlayer && ytReady){ ytPlayer.setVolume(v); }
+});
+
+/* ================= Stopwatches ================= */
+const swList = document.getElementById('swList');
+let swCount = 0;
+
+function createStopwatch(){
+  swCount++;
+  const id = 'sw'+swCount+'_'+Date.now();
+  const card = document.createElement('div');
+  card.className = 'sw-card';
+  card.innerHTML = `
+    <div class="sw-head">
+      <input class="sw-name" value="碼錶 ${swCount}">
+      <button class="sw-remove" title="刪除">✕</button>
+    </div>
+    <div class="sw-time">00:00.0</div>
+    <div class="sw-btns">
+      <button class="ctrl-btn primary" data-act="startpause">開始</button>
+      <button class="ctrl-btn" data-act="lap">紀錄</button>
+      <button class="ctrl-btn" data-act="reset">重設</button>
+    </div>
+    <div class="sw-laps"></div>
+  `;
+  swList.appendChild(card);
+
+  let elapsed = 0; // ms
+  let lastTs = null;
+  let raf = null;
+  let running = false;
+  let lapNum = 0;
+  let lastLapTime = 0;
+
+  const timeEl = card.querySelector('.sw-time');
+  const lapsEl = card.querySelector('.sw-laps');
+  const startBtn = card.querySelector('[data-act="startpause"]');
+
+  function render(){
+    const totalSec = elapsed/1000;
+    const m = Math.floor(totalSec/60);
+    const s = Math.floor(totalSec%60);
+    const ms = Math.floor((elapsed%1000)/100);
+    timeEl.textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}.${ms}`;
+  }
+  function loop(ts){
+    if(lastTs !== null){ elapsed += ts - lastTs; }
+    lastTs = ts;
+    render();
+    if(running){ raf = requestAnimationFrame(loop); }
+  }
+
+  startBtn.addEventListener('click', ()=>{
+    running = !running;
+    if(running){
+      startBtn.textContent = '暫停';
+      lastTs = null;
+      raf = requestAnimationFrame(loop);
+    } else {
+      startBtn.textContent = '開始';
+      cancelAnimationFrame(raf);
+    }
+  });
+  card.querySelector('[data-act="lap"]').addEventListener('click', ()=>{
+    lapNum++;
+    const split = elapsed - lastLapTime;
+    lastLapTime = elapsed;
+    const row = document.createElement('div');
+    const fmtMs = (ms)=>{
+      const s = ms/1000;
+      return `${Math.floor(s/60).toString().padStart(2,'0')}:${(s%60).toFixed(1).padStart(4,'0')}`;
+    };
+    row.innerHTML = `<span>第 ${lapNum} 圈</span><span>${fmtMs(split)} (總 ${fmtMs(elapsed)})</span>`;
+    lapsEl.prepend(row);
+  });
+  card.querySelector('[data-act="reset"]').addEventListener('click', ()=>{
+    running = false;
+    cancelAnimationFrame(raf);
+    elapsed = 0; lastTs = null; lapNum = 0; lastLapTime = 0;
+    startBtn.textContent = '開始';
+    render();
+    lapsEl.innerHTML = '';
+  });
+  card.querySelector('.sw-remove').addEventListener('click', ()=>{
+    running = false;
+    cancelAnimationFrame(raf);
+    card.remove();
+  });
+}
+document.getElementById('addStopwatch').addEventListener('click', createStopwatch);
+createStopwatch(); // start with one
+</script>
+</body>
+</html>
